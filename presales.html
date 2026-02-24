@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <title>Sezione Presales – Generatore di bozze</title>
+  <link rel="stylesheet" href="style.css">
+
+<script>
+  // ========== Accesso sezione: Presales ==========
+  (function() {
+    const SECTION = "presales";
+    const SECTION_LABEL = "Presales";
+
+    function getUsers() {
+      try { return JSON.parse(localStorage.getItem("vv_users") || "[]") || []; }
+      catch(e) { return []; }
+    }
+    function findUser(username) {
+      const u = (username||"").trim().toLowerCase();
+      return getUsers().find(x => (x.username||"").toLowerCase() === u);
+    }
+    function isAuthedForSection() {
+      try {
+        return sessionStorage.getItem("vv_auth_section") === SECTION &&
+               sessionStorage.getItem("vv_auth_ok") === "ok";
+      } catch(e) { return false; }
+    }
+    function setAuthed(username) {
+      try {
+        sessionStorage.setItem("vv_auth_ok","ok");
+        sessionStorage.setItem("vv_auth_section", SECTION);
+        sessionStorage.setItem("vv_user", username);
+      } catch(e) {}
+    }
+
+    function renderLoginOverlay() {
+      const overlay = document.createElement("div");
+      overlay.className = "vv-login-bg";
+      overlay.innerHTML = `
+        <div class="vv-login-card" style="max-width:460px;">
+          <div class="vv-login-logo"><img src="logo-voipvoice.jpg" alt="VoipVoice"></div>
+          <div class="vv-login-head">
+            <h1 class="vv-login-title">Accesso · ${SECTION_LABEL}</h1>
+            <p class="vv-login-subtitle">Inserisci le credenziali abilitate per questa sezione.</p>
+          </div>
+
+          <div class="vv-login-field">
+            <label class="vv-login-label" for="vvUser">Utente</label>
+            <input id="vvUser" class="vv-login-input" type="text" placeholder="Username" autocomplete="username" />
+          </div>
+          <div class="vv-login-field">
+            <label class="vv-login-label" for="vvPass">Password</label>
+            <input id="vvPass" class="vv-login-input" type="password" placeholder="Password" autocomplete="current-password" />
+          </div>
+
+          <button id="vvBtn" class="vv-login-btn" type="button">Entra</button>
+          <p id="vvErr" class="vv-login-error" role="alert" aria-live="polite"></p>
+
+          <div class="vv-login-footer">
+            <a href="index.html" style="text-decoration:none;">← Torna alla Dashboard</a>
+          </div>
+        </div>
+      `;
+
+      const style = document.createElement("style");
+      style.textContent = `
+        .vv-login-bg{ position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center; padding:24px;
+          background: radial-gradient(900px 500px at 15% 10%, rgba(56,189,248,.22), transparent 55%),
+                      radial-gradient(900px 500px at 85% 20%, rgba(59,130,246,.18), transparent 55%),
+                      linear-gradient(135deg, #F7FAFF, #EEF5FF);
+          font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+        }
+        .vv-login-card{ width:100%; background:#fff; border:1px solid rgba(15,23,42,.10); border-radius:18px;
+          padding:26px; box-shadow: 0 1px 0 rgba(15,23,42,.04), 0 18px 40px rgba(11,42,111,.10);
+        }
+        .vv-login-logo{ display:flex; justify-content:center; margin-bottom:10px; }
+        .vv-login-logo img{ height:34px; max-width:200px; object-fit:contain; }
+        .vv-login-title{ margin:0; font-size:20px; font-weight:750; letter-spacing:-0.01em; color:#0F172A; }
+        .vv-login-subtitle{ margin:8px 0 0 0; font-size:13px; line-height:1.45; color:#64748B; }
+        .vv-login-head{ margin-bottom:14px; }
+        .vv-login-field{ margin-bottom:12px; }
+        .vv-login-label{ display:block; margin-bottom:6px; font-size:12px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:#0F172A; }
+        .vv-login-input{ width:100%; border:1px solid rgba(15,23,42,.14); border-radius:12px; padding:11px 12px; font-size:14px; color:#0F172A; outline:none; background:#fff; }
+        .vv-login-input:focus{ border-color: rgba(59,130,246,.55); box-shadow: 0 0 0 5px rgba(59,130,246,.28); }
+        .vv-login-btn{ width:100%; border:none; border-radius:12px; padding:12px 14px; font-size:14px; font-weight:750; cursor:pointer; color:#fff;
+          background: linear-gradient(135deg, #1D4ED8, #38BDF8); box-shadow: 0 10px 24px rgba(29,78,216,.20);
+        }
+        .vv-login-error{ margin:10px 0 0 0; min-height:18px; font-size:13px; color:#B91C1C; }
+        .vv-login-footer{ margin-top:16px; text-align:center; font-size:12px; color:rgba(100,116,139,.95); }
+      `;
+      document.head.appendChild(style);
+
+      document.body.appendChild(overlay);
+
+      const u = overlay.querySelector("#vvUser");
+      const p = overlay.querySelector("#vvPass");
+      const b = overlay.querySelector("#vvBtn");
+      const e = overlay.querySelector("#vvErr");
+
+      const go = () => {
+        e.textContent = "";
+        const username = (u.value||"").trim();
+        const pass = (p.value||"").trim();
+        if(!username || !pass) { e.textContent = "Inserisci utente e password."; return; }
+        const found = findUser(username);
+        if(!found) { e.textContent = "Utente non trovato."; return; }
+        if((found.section||"") !== SECTION) { e.textContent = "Utente non abilitato per questa sezione."; return; }
+        if((found.password||"") !== pass) { e.textContent = "Password non corretta."; return; }
+        setAuthed(found.username);
+
+        // log access (locale)
+        try {
+          const pad = (n)=> String(n).padStart(2,"0");
+          const d = new Date();
+          const ts = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+          const items = JSON.parse(localStorage.getItem("vv_access_log") || "[]");
+          items.unshift({ ts, user: found.username, userArea: SECTION_LABEL, section: SECTION_LABEL });
+          localStorage.setItem("vv_access_log", JSON.stringify(items.slice(0,200)));
+        } catch(err) { }
+
+        overlay.remove();
+      };
+
+      b.addEventListener("click", go);
+      p.addEventListener("keydown", (ev)=>{ if(ev.key==="Enter") go(); });
+      setTimeout(()=>u.focus(), 50);
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      if (!isAuthedForSection()) {
+        renderLoginOverlay();
+      }
+    });
+  })();
+</script>
+</head>
+<body class="presales">
+
+<a href="index.html" class="back-home-btn">← Home⚙️</a>
+
+<main>
+<div class="page-header">
+  <div class="page-header-main">
+    <span class="page-tag">Presales</span>
+    <h2 class="page-title">
+      <span class="page-title-icon">📄</span>
+      Generatore bozze
+    </h2>
+  </div>
+  <div class="page-header-side">
+    <span class="page-badge">Customer Care</span>
+  </div>
+</div>
+
+
+  <div class="subtitle">
+    Casistiche di errore disponibili.
+  </div>
+
+<div class="grid">
+  <!-- COLONNA SINISTRA: CONFIGURAZIONE + ERRORI -->
+  <section class="card">
+    <h3>Impostazioni bozza – Presales</h3>
+
+    <div class="field-group">
+      <label>Destinatario</label>
+      <div class="radio-group">
+        <label><input type="radio" name="pre_destinatario" value="partner" checked> Partner</label>
+        <label><input type="radio" name="pre_destinatario" value="cliente"> Cliente</label>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label>Forma di cortesia</label>
+      <div class="radio-group">
+        <label><input type="radio" name="pre_forma" value="lei" checked> Dare del “Lei”</label>
+        <label><input type="radio" name="pre_forma" value="tu"> Dare del “tu”</label>
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label>Tono del messaggio</label>
+      <div class="radio-group">
+        <label><input type="radio" name="pre_tono" value="formale" checked> Formale</label>
+        <label><input type="radio" name="pre_tono" value="collaborativo"> Collaborativo</label>
+        <label><input type="radio" name="pre_tono" value="diretto"> Più diretto</label>
+
+    <div class="field-group">
+      <label>Dati opzionali (usati solo se compilati)</label>
+      <input type="text" id="pre_nomeCliente" placeholder="Nome / Ragione sociale cliente">
+      <input type="text" id="pre_rifPratica" placeholder="Riferimento pratica / numero contratto" style="margin-top:4px;">
+    </div>
+
+    <hr style="margin:10px 0; border:none; border-top:1px solid #eee;">
+
+    <div class="field-group">
+      <label>Ricerca rapida errori</label>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <input type="text" id="pre_search" placeholder="Digita una parola chiave (es. IBAN, subentro, fattura…)">
+        <button type="button" class="btn-secondary" id="pre_search_btn">Cerca</button>
+      </div>
+      <div class="hint">
+        Filtro rapido.
+      </div>
+    </div>
+
+    <h3>Selezione errori – Presales</h3>
+    <div id="pre_errors_container" class="field-group"></div>
+
+    <div class="buttons-row">
+      <button class="btn-secondary" type="button" onclick="clearSelection('pre')">Deseleziona tutto</button>
+    </div>
+    <div class="hint">
+      Categorie espandibili.
+    </div>
+  </section>
+
+  <!-- COLONNA DESTRA: BOZZE GENERICHE + OGGETTO + CORPO -->
+  <section class="card">
+    <h3>Bozza mail – Presales</h3>
+
+    <!-- MENÙ A TENDINA BOZZE GENERICHE -->
+    <div class="field-group">
+      <label>Bozze generiche</label>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <select id="pre_quick_template">
+          <option value="">— Seleziona una bozza —</option>
+          <option value="subentro_partner_lei">Subentro – richiesta documentazione (Partner, Lei)</option>
+          <!-- aggiungi altre bozze qui, con value uguale alle chiavi di QUICK_TEMPLATES -->
+        </select>
+        <button type="button" class="btn-secondary" onclick="applicaBozzaRapida('pre')">
+          Applica bozza
+        </button>
+      </div>
+      <div class="hint">
+        Compilazione automatica modificabile.
+      </div>
+    </div>
+
+    <!-- OGGETTO -->
+    <div class="field-group">
+      <label for="pre_oggetto">Oggetto</label>
+      <input type="text" id="pre_oggetto">
+    </div>
+
+    <!-- CORPO -->
+    <div class="field-group">
+      <label for="pre_corpo">Corpo della mail</label>
+      <textarea id="pre_corpo"></textarea>
+    </div>
+
+    <!-- PULSANTI -->
+    <div class="buttons-row">
+      <button class="btn-primary" type="button" onclick="generaBozza('pre')">Genera bozza</button>
+      <button class="btn-secondary" type="button" onclick="copiaTesto('pre')">Copia testo</button>
+    </div>
+    <div class="hint">
+      Personalizza e invia.
+    </div>
+  </section>
+</div>
+</main>
+
+<script src="script.js"></script>
+</body>
+</html>
